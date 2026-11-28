@@ -56,18 +56,6 @@ const initials = (name = "") =>
     .map((p) => p[0].toUpperCase())
     .join("");
 
-const formatPhone = (phoneStr) => {
-  if (!phoneStr) return "";
-  const numbers = String(phoneStr).replace(/\D/g, "");
-  if (numbers.length === 11) {
-    return `(${numbers.substring(0, 2)}) ${numbers.substring(2, 7)}-${numbers.substring(7, 11)}`;
-  }
-  if (numbers.length === 10) {
-    return `(${numbers.substring(0, 2)}) ${numbers.substring(2, 6)}-${numbers.substring(6, 10)}`;
-  }
-  return String(phoneStr).trim();
-};
-
 const calculateIMC = (w, h) => {
   if (!w || !h || h === 0) return null;
   const heightM = h > 3 ? h / 100 : h;
@@ -156,51 +144,32 @@ const toFile = (doc, filename) => {
 };
 
 // ---------------------------------------------------------------------------
-// Blocos reutilizáveis: cabeçalho (com dados do professor), aluno + cards, rodapé
+// Blocos reutilizáveis: cabeçalho, aluno + cards de destaque, rodapé
 // ---------------------------------------------------------------------------
-function drawHeader(doc, subtitle, tag, professor = null) {
-  card(doc, M, TOP, W, 28, C.dark, 6);
+function drawHeader(doc, subtitle, tag) {
+  card(doc, M, TOP, W, 26, C.dark, 6);
 
-  // Marca ProEvolua e subtítulo
   font(doc, 20, "bold", C.white);
-  doc.text("Pro", M + 8, TOP + 12.5);
+  doc.text("Pro", M + 8, TOP + 14.5);
   const proW = doc.getTextWidth("Pro");
   font(doc, 20, "bold", C.orange);
-  doc.text("Evolua", M + 8 + proW, TOP + 12.5);
+  doc.text("Evolua", M + 8 + proW, TOP + 14.5);
+
+  font(doc, 9, "normal", [190, 190, 195]);
+  doc.text(subtitle, M + 8, TOP + 21.5);
 
   font(doc, 8.5, "normal", [190, 190, 195]);
-  doc.text(subtitle, M + 8, TOP + 18.5);
-
-  // Dados do responsável técnico (nome, CREF, especialidade, telefone)
-  const profName = String(professor?.full_name || professor?.name || "").trim();
-  const profCref = String(professor?.cref || "").trim();
-  const profPhone = formatPhone(professor?.phone);
-  const profSpecialty = String(professor?.specialty || "").trim();
-
-  if (profName || profCref || profPhone || profSpecialty) {
-    const parts = [
-      profName || "Professor",
-      profCref ? `CREF ${profCref}` : "",
-      profSpecialty,
-      profPhone,
-    ].filter(Boolean);
-    font(doc, 7.5, "normal", [220, 220, 225]);
-    doc.text(fit(doc, parts.join(" · "), W - 56), M + 8, TOP + 24.5);
-  }
-
-  // Data de emissão e badge da direita
-  font(doc, 8.5, "normal", [190, 190, 195]);
-  doc.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, M + W - 8, TOP + 11.5, {
+  doc.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, M + W - 8, TOP + 11, {
     align: "right",
   });
 
   font(doc, 7.5, "bold", C.white);
   const tw = doc.getTextWidth(tag) + 8;
   setFill(doc, C.orange);
-  doc.roundedRect(M + W - 8 - tw, TOP + 15.5, tw, 6.5, 3.25, 3.25, "F");
-  doc.text(tag, M + W - 8 - tw / 2, TOP + 20, { align: "center" });
+  doc.roundedRect(M + W - 8 - tw, TOP + 14.5, tw, 6.5, 3.25, 3.25, "F");
+  doc.text(tag, M + W - 8 - tw / 2, TOP + 19, { align: "center" });
 
-  return TOP + 28 + 5;
+  return TOP + 26 + 5;
 }
 
 function statCard(doc, x, y, w, h, stat, bg) {
@@ -251,13 +220,63 @@ function drawStudentRow(doc, y, student, stats) {
   return y + h + 7;
 }
 
-function drawFooters(doc) {
+// Linha de assinatura do professor: nome, CREF e telefone
+const signatureLine = (professor) =>
+  professor
+    ? [
+        professor.full_name ? `Prof. ${professor.full_name}` : null,
+        professor.cref ? `CREF ${professor.cref}` : null,
+        professor.phone || null,
+      ]
+        .filter(Boolean)
+        .join("  ·  ")
+    : "";
+
+function drawFooters(doc, professor) {
   const total = doc.getNumberOfPages();
+  const signature = signatureLine(professor);
+
   for (let i = 1; i <= total; i++) {
     doc.setPage(i);
+
+    if (signature) {
+      font(doc, 7.5, "bold", C.muted);
+      doc.text(signature, PAGE_W / 2, PAGE_H - 12.5, { align: "center" });
+    }
+
     font(doc, 7.5, "normal", C.muted);
     doc.text(`ProEvolua  ·  Página ${i} de ${total}`, PAGE_W / 2, PAGE_H - 8, { align: "center" });
   }
+}
+
+// Card "Profissional responsável" no final do documento
+function drawProfessorCard(doc, y, professor) {
+  const h = 25;
+  if (y + h > BOTTOM) y = newPage(doc);
+
+  card(doc, M, y, W, h);
+
+  setFill(doc, C.purpleSoft);
+  doc.circle(M + 12, y + h / 2, 6.5, "F");
+  font(doc, 9, "bold", C.purpleDark);
+  doc.text(initials(professor.full_name), M + 12, y + h / 2 + 1.2, { align: "center" });
+
+  font(doc, 7, "normal", C.muted);
+  doc.text("PROFISSIONAL RESPONSÁVEL", M + 23, y + 7.5);
+
+  font(doc, 11, "bold", C.dark);
+  doc.text(fit(doc, professor.full_name || "Professor", W - 30), M + 23, y + 13.5);
+
+  let cx = M + 23;
+  const cy = y + 16.5;
+  if (professor.cref) {
+    cx += chip(doc, cx, cy, `CREF ${professor.cref}`, { bg: C.amber, color: C.amberText }) + 2;
+  }
+  if (professor.phone) {
+    chip(doc, cx, cy, professor.phone, { bg: C.row, color: C.muted });
+  }
+
+  return y + h + 5;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,13 +371,13 @@ function drawDayCards(doc, y, label, items) {
   return y;
 }
 
-export function generateWorkoutPdf(student, workouts, professor = null) {
+export function generateWorkoutPdf(student, workouts, professor) {
   const doc = createDoc();
 
   const allEx = workouts.flatMap((w) => w.exercises || []);
   const daysUsed = new Set(allEx.filter((e) => DAYS_ORDER.includes(e.day)).map((e) => e.day)).size;
 
-  let y = drawHeader(doc, "Ficha de treino", "TREINO", professor);
+  let y = drawHeader(doc, "Ficha de treino", "TREINO");
   y = drawStudentRow(doc, y, student, [
     {
       label: "Exercícios",
@@ -395,7 +414,9 @@ export function generateWorkoutPdf(student, workouts, professor = null) {
     y += 2;
   });
 
-  drawFooters(doc);
+  if (professor) y = drawProfessorCard(doc, y, professor);
+
+  drawFooters(doc, professor);
   return toFile(doc, `treino-${slug(student.name)}.pdf`);
 }
 
@@ -539,7 +560,7 @@ function drawHistory(doc, y, sorted) {
   return y;
 }
 
-export function generateAssessmentPdf(student, assessments, professor = null) {
+export function generateAssessmentPdf(student, assessments, professor) {
   const doc = createDoc();
 
   const sorted = [...assessments].sort(
@@ -554,7 +575,7 @@ export function generateAssessmentPdf(student, assessments, professor = null) {
 
   const weightDiff = prev ? diffText(last.weight, prev.weight, " kg") : null;
 
-  let y = drawHeader(doc, "Avaliação física", "AVALIAÇÃO", professor);
+  let y = drawHeader(doc, "Avaliação física", "AVALIAÇÃO");
   y = drawStudentRow(doc, y, student, [
     {
       label: "Peso atual",
@@ -644,8 +665,79 @@ export function generateAssessmentPdf(student, assessments, professor = null) {
     y = drawHistory(doc, y, sorted);
     font(doc, 7.5, "normal", C.muted);
     doc.text("Medidas de peito, cintura, braços e pernas em centímetros.", M + 2, y);
+    y += 8;
   }
 
-  drawFooters(doc);
+  if (professor) y = drawProfessorCard(doc, y, professor);
+
+  drawFooters(doc, professor);
   return toFile(doc, `medidas-${slug(student.name)}.pdf`);
+}
+
+// ---------------------------------------------------------------------------
+// Recibo de pagamento (mensalidade)
+// ---------------------------------------------------------------------------
+// Datas AAAA-MM-DD são "só dia": formatamos no texto para não voltar um dia por fuso
+const fmtDay = (d) => (d ? String(d).slice(0, 10).split("-").reverse().join("/") : "-");
+
+const fmtMoney = (v) =>
+  Number(v || 0)
+    .toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+    .replace(/ /g, " ");
+
+export function generateReceiptPdf(student, payment, professor) {
+  const doc = createDoc();
+  const number = String(payment.id || "").slice(0, 8).toUpperCase() || "-";
+
+  let y = drawHeader(doc, "Recibo de pagamento", "RECIBO");
+  y = drawStudentRow(doc, y, student, [
+    { label: "Valor pago", value: fmtMoney(payment.amount), sub: payment.plan_name || "Mensalidade" },
+    { label: "Data do pagamento", value: fmtDay(payment.paid_at).replace(/\/(\d\d)(\d\d)$/, "/$2"), sub: `Recibo nº ${number}` },
+  ]);
+
+  // Declaração
+  const declH = 30;
+  card(doc, M, y, W, declH);
+  font(doc, 7, "normal", C.muted);
+  doc.text("DECLARAÇÃO", M + 6, y + 8);
+  font(doc, 10, "normal", C.text);
+  const decl =
+    `Recebi de ${student.name || "aluno"} a quantia de ${fmtMoney(payment.amount)}, ` +
+    `referente ao plano ${payment.plan_name || "de acompanhamento"}, ` +
+    `paga em ${fmtDay(payment.paid_at)}. Dou plena quitação deste pagamento.`;
+  doc.text(doc.splitTextToSize(decl, W - 12), M + 6, y + 15, { lineHeightFactor: 1.5 });
+  y += declH + 5;
+
+  // Detalhes
+  const details = [
+    ["Plano", payment.plan_name || "-"],
+    ["Forma de pagamento", payment.method || "-"],
+    ["Vencimento pago", fmtDay(payment.due_before)],
+    ["Próximo vencimento", fmtDay(payment.due_after)],
+  ];
+  if (payment.notes) details.push(["Observação", payment.notes]);
+
+  const rowH = 9;
+  const detH = 16 + details.length * rowH;
+  card(doc, M, y, W, detH);
+  font(doc, 11, "bold", C.dark);
+  doc.text("Detalhes do pagamento", M + 6, y + 9);
+
+  details.forEach(([label, value], i) => {
+    const ry = y + 14 + i * rowH;
+    if (i % 2 === 0) {
+      setFill(doc, C.row);
+      doc.roundedRect(M + 5, ry, W - 10, rowH - 1, 2.5, 2.5, "F");
+    }
+    font(doc, 8.5, "normal", C.muted);
+    doc.text(label, M + 9, ry + 5.6);
+    font(doc, 9, "bold", C.text);
+    doc.text(fit(doc, value, W - 70), M + W - 9, ry + 5.6, { align: "right" });
+  });
+  y += detH + 6;
+
+  if (professor) y = drawProfessorCard(doc, y, professor);
+
+  drawFooters(doc, professor);
+  return toFile(doc, `recibo-${slug(student.name)}-${String(payment.paid_at || "").slice(0, 10)}.pdf`);
 }
