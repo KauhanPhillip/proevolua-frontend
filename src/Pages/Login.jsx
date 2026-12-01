@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
 import api from "../services/api";
@@ -13,6 +13,13 @@ function LoginContent({ googleEnabled }) {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
+
+  // Já está logado (token salvo)? Vai direto para o painel, sem pedir a senha de novo.
+  // Se o token estiver vencido, a primeira chamada à API devolve 401 e o api.js volta para cá limpando a sessão.
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token && token !== "logged-in") navigate("/dashboard", { replace: true });
+  }, []);
 
   // Guarda os dados da sessão (usado pelo login normal e pelo login com Google)
   const saveSession = (data) => {
@@ -36,7 +43,7 @@ function LoginContent({ googleEnabled }) {
     } catch (err) {
       console.error(err);
       setError(
-        err.response?.status === 429
+        err.response?.status === 429 || err.response?.status === 403
           ? err.response.data.detail
           : "Email ou senha incorretos."
       );
